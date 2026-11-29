@@ -129,6 +129,33 @@ def _fix_add_crop_marks(in_path, out_path, context):
     doc.save(out_path, garbage=4, deflate=True)
 
 
+def _wrap_image_as_pdf(src_path, out_path, width_mm=None, height_mm=None):
+    """Puts a raw raster upload (job file_type != pdf, e.g. a PNG/JPG job) onto a single PDF
+    page so the rest of the pipeline has a real PDF to work on -- plain Ghostscript cannot
+    read an image file at all (it expects PS/PDF), and fitz.open() on a bare image has no
+    page content stream for the python-kind fixes (pure_black etc.) to touch.
+
+    Sized to the job's confirmed print size (width_mm/height_mm, from its preset) when known,
+    so the page matches what will actually be printed; otherwise falls back to the image's
+    own pixel size at a 300 dpi assumption. Uses insert_image with the original file (not a
+    decoded/re-encoded Pixmap) so an alpha channel survives onto the page -- needed for
+    transparency_flatten to have something to flatten."""
+    from PIL import Image
+    with Image.open(src_path) as im:
+        px_w, px_h = im.size
+    if width_mm and height_mm:
+        w_pt, h_pt = pts(width_mm), pts(height_mm)
+        if (px_w > px_h) != (w_pt > h_pt):
+            w_pt, h_pt = h_pt, w_pt
+    else:
+        w_pt, h_pt = px_w * 72.0 / 300.0, px_h * 72.0 / 300.0
+    doc = fitz.open()
+    page = doc.new_page(width=w_pt, height=h_pt)
+    page.insert_image(page.rect, filename=src_path)
+    doc.save(out_path)
+    doc.close()
+
+
 FIX_SPECS = {
     "rgb_to_cmyk": {
         "kind": "gs", "codes": {"rgb_color"},
@@ -170,10 +197,20 @@ def resolved_codes(fix_type):
 def apply_fix(fix_type, in_path, out_path, context=None, timeout=120):
     """Runs the transform for fix_type on in_path, writing out_path. Raises on any failure
     (non-zero exit / missing-empty output for gs fixes, any exception for python fixes) --
-    callers must not treat a partially-written file as success."""
+    callers must not treat a partially-written file as success.
+
+    in_path is whatever the job was originally uploaded as -- a PDF for most jobs, but a
+    plain PNG/JPG for an image job (mode="single"). Neither Ghostscript nor the python-kind
+    fixes can operate on a raw image, so a non-PDF input is first wrapped onto a single PDF
+    page (see _wrap_image_as_pdf) using the job's preset size from context when available."""
     spec = FIX_SPECS.get(fix_type)
     if not spec:
         raise ValueError(f"unknown fix_type: {fix_type}")
+    context = context or {}
+    if not in_path.lower().endswith(".pdf"):
+        wrapped_path = in_path + ".wrapped.pdf"
+        _wrap_image_as_pdf(in_path, wrapped_path, context.get("width_mm"), context.get("height_mm"))
+        in_path = wrapped_path
     if spec["kind"] == "gs":
         cmd = ["gs", "-o", out_path, *spec["gs_args"], in_path]
         r = subprocess.run(cmd, capture_output=True, timeout=timeout)
@@ -183,7 +220,7 @@ def apply_fix(fix_type, in_path, out_path, context=None, timeout=120):
                 f"{r.stderr.decode('utf-8', 'ignore')[:500]}"
             )
     else:
-        spec["fn"](in_path, out_path, context or {})
+        spec["fn"](in_path, out_path, context)
         if not os.path.exists(out_path) or os.path.getsize(out_path) < 100:
             raise RuntimeError(f"{fix_type} produced no usable output file")
     return out_path

@@ -175,9 +175,13 @@ def process_fix_generate(sb, fr):
         findings = (job.get("report") or {}).get("findings") or []
         affected_pages = sorted({f["page"] for f in findings if f.get("code") in codes and f.get("page")})
         context = {"pages": affected_pages}
-        if fix_type == "add_crop_marks":
-            pr = sb.preset(job.get("preset_id"))
-            if not pr: raise RuntimeError("job has no preset -- can't know the trim size for crop marks")
+        # looked up for every fix type now (not just add_crop_marks): an image-job (file_type
+        # != pdf) needs the same width_mm/height_mm to size the single-page PDF it gets
+        # wrapped onto before Ghostscript/PyMuPDF can touch it -- see fixes._wrap_image_as_pdf.
+        pr = sb.preset(job.get("preset_id"))
+        if fix_type == "add_crop_marks" and not pr:
+            raise RuntimeError("job has no preset -- can't know the trim size for crop marks")
+        if pr:
             context["width_mm"] = float(pr["width_mm"]); context["height_mm"] = float(pr["height_mm"])
         with tempfile.TemporaryDirectory() as td:
             ft = str(job.get("file_type") or "pdf").lower()
