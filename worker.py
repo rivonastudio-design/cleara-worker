@@ -3,7 +3,7 @@ import os, sys, time, tempfile, traceback
 import requests
 import analyzer
 from engine import analyze_full, analyze_image, render_previews, image_preview
-from messages import build as build_msg
+from messages import build as build_msg, zone_text
 from fixes import apply_fix, resolved_codes, RENUMBERING_FIXES
 
 
@@ -94,13 +94,15 @@ def mark_findings(findings, previews):
             continue
         try:
             x0, y0, x1, y1 = bbox
-            f["marker"] = {
-                "page": f["page"],
-                "x_pct": round(max(0, min(100, x0 / pv["w_pt"] * 100)), 2),
-                "y_pct": round(max(0, min(100, y0 / pv["h_pt"] * 100)), 2),
-                "w_pct": round(max(0, x1 - x0) / pv["w_pt"] * 100, 2),
-                "h_pct": round(max(0, y1 - y0) / pv["h_pt"] * 100, 2),
-            }
+            x_pct = round(max(0, min(100, x0 / pv["w_pt"] * 100)), 2)
+            y_pct = round(max(0, min(100, y0 / pv["h_pt"] * 100)), 2)
+            w_pct = round(max(0, x1 - x0) / pv["w_pt"] * 100, 2)
+            h_pct = round(max(0, y1 - y0) / pv["h_pt"] * 100, 2)
+            f["marker"] = {"page": f["page"], "x_pct": x_pct, "y_pct": y_pct,
+                           "w_pct": w_pct, "h_pct": h_pct}
+            # plain-language "which part of the page" text (4 languages), from the same
+            # percentages used for the dot -- so a finding that gets a dot also gets words.
+            f["location_text"] = zone_text(x_pct, y_pct, w_pct, h_pct)
         except Exception:
             pass
 

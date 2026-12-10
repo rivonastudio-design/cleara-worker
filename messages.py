@@ -233,6 +233,41 @@ M = {
 }
 LANGS = ["en", "hi", "gu", "hinglish"]
 
+# 3x3-zone plain-language location phrase, keyed [vertical][horizontal], one per language.
+# Used for findings that have an exact on-page spot (a marker/dot) -- see messages.zone_text().
+_ZONE = {
+"en": {("top","left"): "top-left corner of the page", ("top","center"): "top area of the page",
+       ("top","right"): "top-right corner of the page", ("mid","left"): "left side of the page",
+       ("mid","center"): "center of the page", ("mid","right"): "right side of the page",
+       ("bot","left"): "bottom-left corner of the page", ("bot","center"): "bottom area of the page",
+       ("bot","right"): "bottom-right corner of the page"},
+"hi": {("top","left"): "पेज के ऊपर-बाएँ कोने में", ("top","center"): "पेज के ऊपरी हिस्से में",
+       ("top","right"): "पेज के ऊपर-दाएँ कोने में", ("mid","left"): "पेज के बाएँ हिस्से में",
+       ("mid","center"): "पेज के बीच में", ("mid","right"): "पेज के दाएँ हिस्से में",
+       ("bot","left"): "पेज के नीचे-बाएँ कोने में", ("bot","center"): "पेज के निचले हिस्से में",
+       ("bot","right"): "पेज के नीचे-दाएँ कोने में"},
+"gu": {("top","left"): "પેજના ઉપર-ડાબા ખૂણામાં", ("top","center"): "પેજના ઉપરના ભાગમાં",
+       ("top","right"): "પેજના ઉપર-જમણા ખૂણામાં", ("mid","left"): "પેજની ડાબી બાજુએ",
+       ("mid","center"): "પેજની વચ્ચે", ("mid","right"): "પેજની જમણી બાજુએ",
+       ("bot","left"): "પેજના નીચે-ડાબા ખૂણામાં", ("bot","center"): "પેજના નીચેના ભાગમાં",
+       ("bot","right"): "પેજના નીચે-જમણા ખૂણામાં"},
+"hinglish": {("top","left"): "page ke upar-left corner me", ("top","center"): "page ke upar wale hisse me",
+       ("top","right"): "page ke upar-right corner me", ("mid","left"): "page ke left side me",
+       ("mid","center"): "page ke center me", ("mid","right"): "page ke right side me",
+       ("bot","left"): "page ke niche-left corner me", ("bot","center"): "page ke niche wale hisse me",
+       ("bot","right"): "page ke niche-right corner me"},
+}
+
+def zone_text(x_pct, y_pct, w_pct, h_pct):
+    """Plain-language 3x3-zone description of where (cx, cy) -- the marker dot's centre --
+    sits on the page, in all 4 languages. x_pct/y_pct/w_pct/h_pct are the same percentages
+    already computed for the dot marker (see worker.mark_findings)."""
+    cx = x_pct + w_pct / 2.0
+    cy = y_pct + h_pct / 2.0
+    col = "left" if cx < 33.33 else ("right" if cx > 66.67 else "center")
+    row = "top" if cy < 33.33 else ("bot" if cy > 66.67 else "mid")
+    return {l: _ZONE[l][(row, col)] for l in LANGS}
+
 def build(code, v="", e=""):
     t = M[code]
     msg = {l: t[l][0].format(v=v, e=e) for l in LANGS}
